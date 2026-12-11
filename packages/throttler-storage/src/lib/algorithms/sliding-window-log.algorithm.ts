@@ -8,25 +8,29 @@ import type { IThrottlerAlgorithm } from '../throttler-algorithm.interface.js';
  * conditionally adds the new entry — preventing concurrent
  * requests from both slipping past the limit.
  *
- * Redis commands: TIME, ZREMRANGEBYSCORE, ZCARD, ZADD, PEXPIRE, PTTL, ZRANGE
+ * An active block is the `blocked_until` member (score = block expiry),
+ * so the script only touches `KEYS[1]` (safe during cluster slot migration).
+ *
+ * Redis commands: TIME, ZSCORE, ZREM, ZREMRANGEBYSCORE, ZCARD, ZADD, PEXPIRE, PTTL, ZRANGE
  *
  * @see https://github.com/redis-developer/redis-ratelimiting-js/blob/main/server/components/rate-limiting/sliding-window-log.ts
  */
 export const SlidingWindowLogAlgorithm: IThrottlerAlgorithm = {
   script: `
     local key = KEYS[1]
-    local block_key = key .. ':block'
     local ttl_ms = tonumber(ARGV[1])
     local limit = tonumber(ARGV[2])
     local block_duration_ms = tonumber(ARGV[3])
 
-    if redis.call('EXISTS', block_key) == 1 then
-      return { limit + 1, -1, redis.call('PTTL', block_key), 1 }
-    end
-
     local time = redis.call('TIME')
     local now_ms = time[1] * 1000 + math.floor(time[2] / 1000)
     local member = time[1] .. ':' .. time[2]
+
+    local blocked_until = tonumber(redis.call('ZSCORE', key, 'blocked_until')) or 0
+    if blocked_until > now_ms then
+      return { limit + 1, -1, blocked_until - now_ms, 1 }
+    end
+    redis.call('ZREM', key, 'blocked_until')
 
     local window_start = now_ms - ttl_ms
 
@@ -47,7 +51,8 @@ export const SlidingWindowLogAlgorithm: IThrottlerAlgorithm = {
     end
 
     if block_duration_ms > 0 then
-      redis.call('SET', block_key, '1', 'PX', block_duration_ms)
+      redis.call('ZADD', key, now_ms + block_duration_ms, 'blocked_until')
+      redis.call('PEXPIRE', key, math.max(redis.call('PTTL', key), block_duration_ms))
       return { limit + 1, retry_ms, block_duration_ms, 1 }
     end
 

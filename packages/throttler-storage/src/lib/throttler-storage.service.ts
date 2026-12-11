@@ -14,7 +14,8 @@ type RedisClientLike = RedisClientType | RedisClusterType | RedisSentinelType;
 @Injectable()
 export class RedisThrottlerStorage implements ThrottlerStorage {
   private scriptSha?: string;
-  private readonly prefix = '_throttler';
+  // v2: all limiter state lives in one key; pre-v2 keys simply expire.
+  private readonly prefix = '_throttler:v2';
 
   /**
    * Creates a Redis throttler storage from an existing Redis client.
