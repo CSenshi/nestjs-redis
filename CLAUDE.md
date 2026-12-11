@@ -79,7 +79,7 @@ Use `@InjectRedis(connectionName?)` or `Inject(RedisToken(connectionName?))` to 
 ## Code Style & Conventions
 
 - **redis package**: node-redis v5+ (`redis ^5.0.0 || ^6.0.0`), **not** ioredis. Types: `RedisClientType`, `RedisClusterType`, `RedisSentinelType`.
-- **TypeScript**: strict mode, `target: ES2022`, `module: nodenext`, `moduleResolution: nodenext`, `customConditions: ["development"]`, `noUnusedLocals`, `noImplicitReturns`.
+- **TypeScript**: strict mode, `target: ES2022`, `module: nodenext`, `moduleResolution: nodenext`, `noUnusedLocals`, `noImplicitReturns`.
 - **No barrel re-exports inside lib/**: `index.ts` at `src/` level only. Internal imports use direct paths.
 - **Client lifecycle**: `RedisModule` connects on startup, disconnects on `onApplicationShutdown`. Other services (e.g., `RedisThrottlerStorage`) do **not** manage their client's lifecycle.
 - **Lua scripts** in `throttler-storage`: loaded lazily, SHA cached, NOSCRIPT fallback re-runs with raw script.
