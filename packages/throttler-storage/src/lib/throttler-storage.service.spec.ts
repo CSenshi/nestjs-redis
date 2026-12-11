@@ -243,15 +243,14 @@ describe('RedisThrottlerStorage - Exact Implementation Comparison', () => {
       // Exceed limit
       await comparator.increment(key, ttl, limit, blockDuration, throttlerName);
 
-      // For some reason, the memory storage will return 1 for totalHits instead of 2
-      await comparator.increment(
+      const result = await comparator.increment(
         key,
         ttl,
         limit,
         blockDuration,
         throttlerName,
-        { ignoreTotalHits: true },
       );
+      expect(result.isBlocked).toBe(true);
     });
   });
 });

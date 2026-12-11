@@ -36,11 +36,11 @@
     "lint": "oxlint"
   },
   "dependencies": {
-    "tslib": "^2.8.1"
+    "tslib": "^2.9.1"
   },
   "devDependencies": {
-    "@nestjs/testing": "^12.0.0",
-    "redis": "^6.0.0"
+    "@nestjs/testing": "^12.6.3",
+    "redis": "^6.4.0"
   },
   "peerDependencies": {
     "@nestjs/common": "^9.0.0 || ^10.0.0 || ^11.0.0 || ^12.0.0",

@@ -217,7 +217,7 @@ export class RedisStreamServer
       ]);
 
       if (isRequestPacket(rawMessage)) {
-        await this.handleRequest(pattern, data, rawMessage, context);
+        await this.handleStreamRequest(pattern, data, rawMessage, context);
         return;
       }
 
@@ -262,7 +262,7 @@ export class RedisStreamServer
     return `${this.options.streamPrefix}:${pattern}`;
   }
 
-  private async handleRequest(
+  private async handleStreamRequest(
     pattern: string,
     data: unknown,
     rawMessage: Record<string, string>,

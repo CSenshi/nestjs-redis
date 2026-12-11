@@ -50,7 +50,7 @@ export const SlidingWindowCounterAlgorithm: IThrottlerAlgorithm = {
         redis.call('SET', block_key, '1', 'PX', block_duration_ms)
         return { limit + 1, retry_ms, block_duration_ms, 1 }
       end
-      return { limit + 1, retry_ms, -1, 0 }
+      return { limit + 1, retry_ms, retry_ms, 1 }
     end
 
     local new_count = redis.call('INCR', current_key)
