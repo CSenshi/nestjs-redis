@@ -39,14 +39,14 @@
   },
   "dependencies": {
     "@socket.io/redis-adapter": "^8.3.0",
-    "tslib": "^2.8.1"
+    "tslib": "^2.9.1"
   },
   "devDependencies": {
-    "@nestjs/platform-socket.io": "^12.0.0",
-    "@nestjs/testing": "^12.0.0",
-    "@nestjs/websockets": "^12.0.0",
-    "redis": "^6.0.0",
-    "socket.io-client": "^4.8.3"
+    "@nestjs/platform-socket.io": "^12.6.3",
+    "@nestjs/testing": "^12.6.3",
+    "@nestjs/websockets": "^12.6.3",
+    "redis": "^6.4.0",
+    "socket.io-client": "^4.8.4"
   },
   "peerDependencies": {
     "@nestjs/common": "^9.0.0 || ^10.0.0 || ^11.0.0 || ^12.0.0",
