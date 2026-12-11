@@ -9,26 +9,29 @@ import type { IThrottlerAlgorithm } from '../throttler-algorithm.interface.js';
  * The leak rate is derived as `limit / (ttlMs / 1000)` — the bucket
  * fully drains over one window.
  *
- * Redis commands: TIME, HGETALL, HSET, PEXPIRE, PTTL
+ * Level, last-leak timestamp and block expiry live in one HASH.
+ *
+ * Redis commands: TIME, HGET, HGETALL, HSET, PEXPIRE, PTTL
  *
  * @see https://github.com/redis-developer/redis-ratelimiting-js/blob/main/server/components/rate-limiting/leaky-bucket.ts
  */
 export const LeakyBucketPolicingAlgorithm: IThrottlerAlgorithm = {
   script: `
     local key = KEYS[1]
-    local block_key = key .. ':block'
     local ttl_ms = tonumber(ARGV[1])
     local limit = tonumber(ARGV[2])
     local block_duration_ms = tonumber(ARGV[3])
 
-    if redis.call('EXISTS', block_key) == 1 then
-      return { limit + 1, -1, redis.call('PTTL', block_key), 1 }
+    local time = redis.call('TIME')
+    local now = tonumber(time[1]) + tonumber(time[2]) / 1000000
+    local now_ms = time[1] * 1000 + math.floor(time[2] / 1000)
+
+    local blocked_until = tonumber(redis.call('HGET', key, 'blocked_until')) or 0
+    if blocked_until > now_ms then
+      return { limit + 1, -1, blocked_until - now_ms, 1 }
     end
 
     local leak_rate = limit / (ttl_ms / 1000)
-
-    local time = redis.call('TIME')
-    local now = tonumber(time[1]) + tonumber(time[2]) / 1000000
 
     local data = redis.call('HGETALL', key)
     local level = 0
@@ -60,7 +63,8 @@ export const LeakyBucketPolicingAlgorithm: IThrottlerAlgorithm = {
     local retry_ms = math.ceil(1000 / leak_rate)
 
     if block_duration_ms > 0 then
-      redis.call('SET', block_key, '1', 'PX', block_duration_ms)
+      redis.call('HSET', key, 'blocked_until', now_ms + block_duration_ms)
+      redis.call('PEXPIRE', key, math.max(expire_ms, block_duration_ms))
       return { limit + 1, retry_ms, block_duration_ms, 1 }
     end
 

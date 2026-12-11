@@ -2,9 +2,12 @@ import { Injectable } from '@nestjs/common';
 import { ThrottlerStorage } from '@nestjs/throttler';
 import { ThrottlerStorageService } from '@nestjs/throttler';
 import type { ThrottlerStorageRecord } from '@nestjs/throttler/dist/throttler-storage-record.interface.js';
+import { randomUUID } from 'node:crypto';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { createClient } from 'redis';
 import type { RedisClientType } from 'redis';
 import { type RedisClusterType, createCluster } from 'redis';
+import { ThrottlerAlgorithm } from './throttler-algorithms.js';
 import { RedisThrottlerStorage } from './throttler-storage.service.js';
 
 @Injectable()
@@ -291,6 +294,92 @@ describe('RedisThrottlerStorage - Cluster Mode CROSSSLOT Issue', () => {
       ).resolves.not.toThrow();
     }
   });
+});
+
+describe('RedisThrottlerStorage - Block Outlives Window', () => {
+  const client = createClient({
+    url: process.env.REDIS_URL || 'redis://localhost:6379',
+    database: 4, // throttler-storage package
+  });
+
+  beforeAll(async () => {
+    await client.connect();
+  });
+
+  afterAll(async () => {
+    await client.close();
+  });
+
+  it.concurrent.each(Object.entries(ThrottlerAlgorithm))(
+    '%s keeps the block after the window and bucket state would expire',
+    async (_, algorithm) => {
+      const storage = new RedisThrottlerStorage(client, algorithm);
+      const key = `block-${randomUUID()}`;
+      // 1s window: every algorithm's own key TTL is at most 2s, the block is 3s.
+      const increment = () => storage.increment(key, 1000, 1, 3000, 'default');
+
+      // Third hit: a SlidingWindowCounter window boundary can absorb the second.
+      for (let i = 0; i < 3; i++) await increment();
+
+      await sleep(2500);
+      await expect(increment()).resolves.toMatchObject({ isBlocked: true });
+
+      await sleep(700);
+      await expect(increment()).resolves.toMatchObject({ isBlocked: false });
+    },
+  );
+});
+
+describe('RedisThrottlerStorage - Cluster Mode Slot Migration', () => {
+  let clusterClient: RedisClusterType;
+
+  beforeAll(async () => {
+    clusterClient = createCluster({
+      rootNodes: [{ url: 'redis://localhost:7010' }],
+    });
+    await clusterClient.connect();
+  });
+
+  afterAll(async () => {
+    await clusterClient.close();
+  });
+
+  it.each(Object.entries(ThrottlerAlgorithm))(
+    '%s keeps working while its slot is MIGRATING',
+    async (_, algorithm) => {
+      const storage = new RedisThrottlerStorage(clusterClient, algorithm);
+      const key = `migrating-${randomUUID()}`;
+      // 1h window so both hits share one SlidingWindowCounter window.
+      const increment = () =>
+        storage.increment(key, 3_600_000, 5, 30000, 'default');
+
+      await increment();
+
+      // The storage key hash-tags `{key}`, so it shares the slot of `key`.
+      const slot = await clusterClient.clusterKeySlot(key);
+      const owner = clusterClient.slots[slot].master;
+      const [target] = clusterClient.masters.filter((m) => m.id !== owner.id);
+      const ownerClient = await clusterClient.nodeClient(owner);
+      const targetClient = await clusterClient.nodeClient(target);
+      const setSlot = (client: typeof ownerClient, ...args: string[]) =>
+        client.sendCommand(['CLUSTER', 'SETSLOT', String(slot), ...args]);
+
+      expect(await ownerClient.clusterCountKeysInSlot(slot)).toBeGreaterThan(0);
+
+      try {
+        await setSlot(targetClient, 'IMPORTING', owner.id);
+        await setSlot(ownerClient, 'MIGRATING', target.id);
+        await expect(increment()).resolves.toMatchObject({
+          totalHits: 2,
+          isBlocked: false,
+        });
+      } finally {
+        // ponytail: STABLE, not NODE <owner>: Redis 7.0 keeps IMPORTING on the target after NODE <owner>
+        await setSlot(ownerClient, 'STABLE');
+        await setSlot(targetClient, 'STABLE');
+      }
+    },
+  );
 });
 
 describe('RedisThrottlerStorage - Factory Methods Integration', () => {
