@@ -8,7 +8,6 @@
     "experimentalDecorators": true,
     "emitDecoratorMetadata": true,
     "target": "es2021",
-    "customConditions": [],
     "composite": false,
     "declaration": false,
     "declarationMap": false,
