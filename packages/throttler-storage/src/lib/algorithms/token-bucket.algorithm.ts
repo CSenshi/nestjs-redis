@@ -65,6 +65,6 @@ export const TokenBucketAlgorithm: IThrottlerAlgorithm = {
       return { limit + 1, retry_ms, block_duration_ms, 1 }
     end
 
-    return { limit + 1, retry_ms, -1, 0 }
+    return { limit + 1, retry_ms, retry_ms, 1 }
   `,
 };

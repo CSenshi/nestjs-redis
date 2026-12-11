@@ -39,6 +39,6 @@ export const FixedWindowAlgorithm: IThrottlerAlgorithm = {
       return { count, pttl, block_duration_ms, 1 }
     end
 
-    return { count, pttl, -1, 0 }
+    return { count, pttl, pttl, 1 }
   `,
 };
