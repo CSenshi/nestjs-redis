@@ -5,6 +5,7 @@ import type { ThrottlerStorageRecord } from '@nestjs/throttler/dist/throttler-st
 import { createClient } from 'redis';
 import type { RedisClientType } from 'redis';
 import { type RedisClusterType, createCluster } from 'redis';
+import { ThrottlerAlgorithm } from './throttler-algorithms.js';
 import { RedisThrottlerStorage } from './throttler-storage.service.js';
 
 @Injectable()
@@ -376,6 +377,58 @@ describe('RedisThrottlerStorage - Factory Methods Integration', () => {
       expect(result4.totalHits).toBe(4);
       expect(result4.isBlocked).toBe(true);
     });
+  });
+});
+
+describe('RedisThrottlerStorage - Key Prefix', () => {
+  let client: RedisClientType;
+
+  beforeAll(async () => {
+    client = createClient({
+      url: process.env.REDIS_URL || 'redis://localhost:6379',
+      database: 4, // throttler-storage package
+    });
+    await client.connect();
+  });
+
+  afterAll(async () => {
+    await client.close();
+  });
+
+  beforeEach(async () => {
+    await client.flushDb();
+  });
+
+  const createStorage = (keyPrefix?: string) =>
+    new RedisThrottlerStorage(client, ThrottlerAlgorithm.FixedWindow, {
+      keyPrefix,
+    });
+
+  const hit = (storage: RedisThrottlerStorage) =>
+    storage.increment('user', 60000, 1, 30000, 'default');
+
+  it.each([
+    { name: 'the default prefix', keyPrefix: undefined, prefix: '_throttler' },
+    { name: 'a custom prefix', keyPrefix: 'my-app', prefix: 'my-app' },
+  ])('should write every key under $name', async ({ keyPrefix, prefix }) => {
+    const storage = createStorage(keyPrefix);
+    await hit(storage);
+    await hit(storage); // exceeds the limit and writes the block key
+
+    const keys = await client.keys('*');
+    expect(keys.sort()).toEqual([
+      `${prefix}:{user}:default`,
+      `${prefix}:{user}:default:block`,
+    ]);
+  });
+
+  it('should not share limits between different prefixes', async () => {
+    const appA = createStorage('app-a');
+    const appB = createStorage('app-b');
+    await hit(appA);
+
+    expect((await hit(appA)).isBlocked).toBe(true);
+    expect((await hit(appB)).isBlocked).toBe(false);
   });
 });
 

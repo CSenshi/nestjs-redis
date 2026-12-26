@@ -11,10 +11,14 @@ import { ThrottlerAlgorithm } from './throttler-algorithms.js';
 
 type RedisClientLike = RedisClientType | RedisClusterType | RedisSentinelType;
 
+export interface RedisThrottlerStorageOptions {
+  keyPrefix?: string;
+}
+
 @Injectable()
 export class RedisThrottlerStorage implements ThrottlerStorage {
   private scriptSha?: string;
-  private readonly prefix = '_throttler';
+  private readonly keyPrefix: string;
 
   /**
    * Creates a Redis throttler storage from an existing Redis client.
@@ -23,6 +27,7 @@ export class RedisThrottlerStorage implements ThrottlerStorage {
    *
    * @param client The existing Redis client
    * @param algorithm The rate-limiting algorithm to use (default: FixedWindowAlgorithm)
+   * @param options The storage options (default keyPrefix: _throttler)
    *
    * @example
    * ```typescript
@@ -33,7 +38,10 @@ export class RedisThrottlerStorage implements ThrottlerStorage {
   constructor(
     private readonly client: RedisClientLike,
     private readonly algorithm: IThrottlerAlgorithm = ThrottlerAlgorithm.FixedWindow,
-  ) {}
+    options: RedisThrottlerStorageOptions = {},
+  ) {
+    this.keyPrefix = options.keyPrefix ?? '_throttler';
+  }
 
   /**
    * Loads the Lua script into Redis and caches its SHA1 hash.
@@ -87,7 +95,7 @@ export class RedisThrottlerStorage implements ThrottlerStorage {
     blockDurationMs: number,
     throttlerName: string,
   ): Promise<ThrottlerStorageRecord> {
-    const keys = [`${this.prefix}:{${key}}:${throttlerName}`];
+    const keys = [`${this.keyPrefix}:{${key}}:${throttlerName}`];
     const args = [
       ttlMs.toString(),
       limit.toString(),
