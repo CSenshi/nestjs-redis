@@ -168,6 +168,16 @@ ThrottlerModule.forRootAsync({
 }),
 ```
 
+## Key prefix
+
+Keys are stored as `_throttler:{<key>}:<throttler name>`. When several applications share a Redis database, pass a different `keyPrefix` to each one so that they do not share rate limits.
+
+```typescript
+new RedisThrottlerStorage(redis, ThrottlerAlgorithm.FixedWindow, {
+  keyPrefix: 'my-app',
+});
+```
+
 ## Links
 
 - Root repo: [CSenshi/nestjs-redis](https://github.com/CSenshi/nestjs-redis)
